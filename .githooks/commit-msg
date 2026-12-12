@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec python3 -B scripts/privacy.py --require-private --message "$1"

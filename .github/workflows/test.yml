@@ -12,7 +12,31 @@ permissions:
   contents: read
 
 jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check files and commit metadata
+        env:
+          EASYDNS_PRIVACY_FINGERPRINTS: ${{ github.event_name == 'push' && secrets.EASYDNS_PRIVACY_FINGERPRINTS || '' }}
+        run: make privacy
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Scan for secrets with Gitleaks
+        run: make secrets-check
+
   quality:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,6 +64,7 @@ jobs:
         run: go test -coverprofile=coverage.out ./...
 
   documentation:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -61,6 +86,7 @@ jobs:
         run: make docs-check docs-validate examples-check
 
   lint:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -83,6 +109,7 @@ jobs:
         run: make actions-check
 
   vulnerability-scan:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -98,6 +125,7 @@ jobs:
         run: make vuln
 
   release-snapshot:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

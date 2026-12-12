@@ -12,9 +12,16 @@ dist/
 .terraform.lock.hcl
 *.tfvars
 *.tfvars.json
+*.tfvars.*
 *.tfplan
 *.tfplan.*
 tfplan
+tfplan.*
+*.plan
+private-artifacts/
+privacy-fingerprints.json
+__pycache__/
+*.pyc
 *.log
 .env
 .env.*

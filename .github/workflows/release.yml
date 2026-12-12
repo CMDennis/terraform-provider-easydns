@@ -29,6 +29,11 @@ jobs:
           test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/main
 
+      - name: Check release tag and history before signing
+        env:
+          EASYDNS_PRIVACY_FINGERPRINTS: ${{ secrets.EASYDNS_PRIVACY_FINGERPRINTS }}
+        run: python3 -B scripts/privacy.py --ref "$GITHUB_REF"
+
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:

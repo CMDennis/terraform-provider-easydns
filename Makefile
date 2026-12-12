@@ -9,11 +9,24 @@ GOLANGCI_LINT_VERSION ?= v2.8.0
 GOVULNCHECK_VERSION ?= v1.7.0
 GORELEASER_VERSION ?= v2.17.0
 ACTIONLINT_VERSION ?= v1.7.7
+GITLEAKS_VERSION ?= v8.24.3
 
 .PHONY: acceptance-compile actions-check build check ci coverage docs docs-check docs-validate examples-check fmt fmt-check integration-compile lint release-check test test-race tidy-check vet vuln
 
 build:
 	go build ./...
+
+.PHONY: install-hooks privacy secrets-check
+install-hooks:
+	sh scripts/install_hooks.sh
+
+privacy:
+	python3 -B -m unittest discover -s scripts -p 'test_privacy.py'
+	python3 -B scripts/privacy.py --staged
+	python3 -B scripts/privacy.py --ref "$${PRIVACY_REF:-HEAD}"
+
+secrets-check:
+	go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --redact=100 --no-banner --no-color .
 
 fmt:
 	gofmt -w .
@@ -82,4 +95,4 @@ check: tidy-check fmt-check vet test-race build acceptance-compile integration-c
 
 # ci mirrors every gate the pull-request workflow runs, so a local green
 # result means the same thing as a green build.
-ci: check docs-check docs-validate actions-check lint vuln release-check
+ci: privacy secrets-check check docs-check docs-validate actions-check lint vuln release-check
