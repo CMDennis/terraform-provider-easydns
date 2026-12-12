@@ -316,21 +316,29 @@ func (c *Client) CreateDomain(ctx context.Context, request CreateDomainRequest) 
 		return nil, ErrDomainRegistrationDisabled
 	}
 
+	// A successful, identity-checked off-system response is required before
+	// a potentially billable write. Registration at another registrar is fine.
+	if _, err := c.GetDomain(ctx, normalized); err == nil {
+		return nil, errors.New("domain is already on EasyDNS; verify ownership and import the existing domain")
+	} else if !IsNotFound(err) {
+		return nil, fmt.Errorf("cannot establish domain absence before creation: %w", err)
+	}
+
 	var response apiDomainCreateResponse
 	writeErr := c.doJSON(ctx, http.MethodPut, c.endpoint("domains", "add", normalized), body, &response, requestOptions{})
 	if writeErr != nil && !IsAmbiguousWrite(writeErr) {
 		return nil, writeErr
 	}
-	if writeErr != nil || len(response.Data) == 0 {
-		// The write may have reached EasyDNS. Reconcile by reading rather than
-		// replaying a request that can register and bill a domain twice.
-		return c.reconcileCreatedDomain(ctx, normalized, writeErr)
+	// A subsequent on-system flag cannot distinguish our write from a
+	// concurrent registration. Require an acknowledgement for this domain.
+	if writeErr == nil && (!response.Status.Set || response.Status.Value < 200 || response.Status.Value >= 300 ||
+		len(response.Data) != 1 || validateResponseDomain(response.Data[0].Domain, normalized) != nil) {
+		writeErr = markAmbiguousWrite(http.MethodPut, requestOptions{}, errors.New("missing or inconsistent domain creation acknowledgement"))
 	}
-
+	if writeErr != nil {
+		return nil, fmt.Errorf("verify the domain and invoice in EasyDNS before retrying; import only after confirming ownership: %w", writeErr)
+	}
 	created := response.Data[0]
-	if err := validateResponseDomain(created.Domain, normalized); err != nil {
-		return c.reconcileCreatedDomain(ctx, normalized, markAmbiguousWrite(http.MethodPut, requestOptions{}, err))
-	}
 	result := &DomainCreation{
 		Domain:    created.Domain,
 		Term:      created.Term.Value,
@@ -339,9 +347,6 @@ func (c *Client) CreateDomain(ctx context.Context, request CreateDomainRequest) 
 		InvoiceID: created.InvID.Value,
 		Currency:  created.Currency,
 		User:      created.User.Value,
-	}
-	if result.Domain == "" {
-		result.Domain = normalized
 	}
 	return result, nil
 }
@@ -356,29 +361,11 @@ func (c *Client) WaitForDomain(ctx context.Context, domain string) (*Domain, err
 		if err == nil {
 			return found, nil
 		}
-		if !IsNotFound(err) {
+		if !IsNotFound(err) && !isAPI404(err) {
 			return nil, err
 		}
 		if err := c.waitForRecordPoll(ctx, deadline); err != nil {
 			return nil, reconciliationError("domain creation", c.recordReconcileTimeout, nil, err)
-		}
-	}
-}
-
-// reconcileCreatedDomain confirms an ambiguous or bodiless creation by reading
-// the domain back. It never re-sends the creation request.
-func (c *Client) reconcileCreatedDomain(ctx context.Context, domain string, writeErr error) (*DomainCreation, error) {
-	deadline := c.clock.Now().Add(c.recordReconcileTimeout)
-	for {
-		found, err := c.GetDomain(ctx, domain)
-		if err == nil && found.OnSystem {
-			return &DomainCreation{Domain: found.Domain, Service: found.Service}, nil
-		}
-		if err != nil && !IsNotFound(err) {
-			return nil, fmt.Errorf("reconcile created domain: %w", err)
-		}
-		if err := c.waitForRecordPoll(ctx, deadline); err != nil {
-			return nil, reconciliationError("domain creation", c.recordReconcileTimeout, writeErr, err)
 		}
 	}
 }
@@ -468,10 +455,7 @@ func (c *Client) DeleteDomain(ctx context.Context, domain string) error {
 	}
 	var response apiDomainDeleteResponse
 	writeErr := c.doJSON(ctx, http.MethodDelete, c.endpoint("domain", normalized), nil, &response, requestOptions{})
-	if IsNotFound(writeErr) {
-		return nil
-	}
-	if writeErr != nil && !IsAmbiguousWrite(writeErr) {
+	if writeErr != nil && !IsAmbiguousWrite(writeErr) && !isAPI404(writeErr) {
 		return writeErr
 	}
 	return c.reconcileDeletedDomain(ctx, normalized, writeErr)

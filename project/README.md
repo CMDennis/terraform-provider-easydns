@@ -1,14 +1,7 @@
 # EasyDNS Terraform Provider Completion Project
 
-This repository contains the plan, contract baseline, and safe implementation
-workspace for completing the existing EasyDNS Terraform provider located at:
-
-`/Users/bwolf/Desktop/workshop/repos/easydnsterraform`
-
-Phase 0 is documentation- and contract-only. Phases 1 through 5 are implemented
-in the local [`provider/`](provider/) working copy. No phase used EasyDNS
-credentials, called authenticated account APIs, modified DNS records, or
-registered, deleted, or billed a domain.
+This directory preserves the project plan and API contract baseline for the
+[EasyDNS provider](../). The phase reports describe historical work.
 
 ## Start here
 

@@ -54,15 +54,6 @@ var RecordsEquivalent = client.RecordsEquivalent
 var ParseRenewalAction = client.ParseRenewalAction
 var ErrDomainRegistrationDisabled = client.ErrDomainRegistrationDisabled
 
-func NewClient(baseURL, token, key string, useAsyncAPI bool) (*Client, error) {
-	writeMode := client.RecordWriteModeSynchronous
-	if useAsyncAPI {
-		writeMode = client.RecordWriteModeAsynchronous
-	}
-
-	return NewClientWithMode(baseURL, token, key, writeMode)
-}
-
 func NewClientWithMode(baseURL, token, key string, writeMode RecordWriteMode) (*Client, error) {
 	return NewConfiguredClient(baseURL, token, key, writeMode, false, 0, 0)
 }

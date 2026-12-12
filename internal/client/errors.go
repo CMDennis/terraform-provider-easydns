@@ -63,12 +63,15 @@ func (err *NotFoundError) Error() string {
 	return fmt.Sprintf("%s %s not found", err.Resource, err.ID)
 }
 
+// IsNotFound requires a validated negative presence flag or a successful
+// collection lookup. An endpoint 404 alone cannot authorize state removal.
 func IsNotFound(err error) bool {
 	var notFound *NotFoundError
-	if errors.As(err, &notFound) {
-		return true
-	}
+	return errors.As(err, &notFound)
+}
 
+// A 404 may warrant a readback after a write, but is never proof of absence.
+func isAPI404(err error) bool {
 	var apiError *APIError
 	return errors.As(err, &apiError) && (apiError.HTTPStatus == 404 ||
 		(apiError.HTTPStatus >= 200 && apiError.HTTPStatus < 300 && apiError.Code == 404))

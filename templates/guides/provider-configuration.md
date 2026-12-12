@@ -44,7 +44,11 @@ An explicitly configured Terraform attribute takes precedence over its
 environment variable. `api_url` takes precedence over `environment`; reserve it
 for development proxies and controlled tests.
 
-Custom endpoints must use HTTPS. Only literal loopback IP addresses may use
+The provider trusts only the two official URLs below by default. To use a
+controlled proxy or test server, set `EASYDNS_TRUSTED_API_URL` outside Terraform
+to the exact custom URL, including any path and trailing slash. This grants
+that endpoint access to the provider credentials. Custom endpoints must use
+HTTPS. Only literal loopback IP addresses may use
 HTTP for local test servers. Redirects are rejected, so configure the final API
 endpoint directly instead of a redirecting proxy URL.
 

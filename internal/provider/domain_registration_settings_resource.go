@@ -183,11 +183,10 @@ func (r *DomainRegistrationSettingsResource) apply(ctx context.Context, plan *Do
 		return
 	}
 
-	if plan.Reglock.ValueBool() && !status.SupportsReglock {
-		diagnostics.AddWarning(
-			"Registrar Lock Is Not Supported For This TLD",
-			fmt.Sprintf("%s reports supports_reglock = false, so the requested reglock was not applied at the registry. The renewal policy was still applied.", status.Domain),
-		)
+	if status.SupportsReglockReported && !status.SupportsReglock && status.Reglock != plan.Reglock.ValueBool() {
+		diagnostics.AddAttributeError(path.Root("reglock"), "Registrar Lock Is Not Supported For This TLD",
+			"EasyDNS applied the renewal policy but cannot change this domain's lock. Set reglock to the current registry value and refresh.")
+		return
 	}
 	applyRegistrationStatusToModel(plan, status)
 }
@@ -203,5 +202,12 @@ func applyRegistrationStatusToModel(model *DomainRegistrationSettingsModel, stat
 	model.LetExpireFailed = types.BoolValue(status.LetExpireFailed)
 	model.Expiry = types.StringValue(status.Expiry)
 	model.LocalRegistrar = types.BoolValue(status.LocalRegistrar)
-	model.SupportsReglock = types.BoolValue(status.SupportsReglock)
+	model.SupportsReglock = reportedReglockSupport(*status)
+}
+
+func reportedReglockSupport(status RegistrationStatus) types.Bool {
+	if !status.SupportsReglockReported {
+		return types.BoolNull()
+	}
+	return types.BoolValue(status.SupportsReglock)
 }

@@ -32,6 +32,17 @@ provider "easydns" {
 
 Leave the opt-in off in any workspace that only manages DNS.
 
+## Domain ownership and recovery
+
+A domain create requires an explicit off-system response. Import a domain
+already hosted on your account. If EasyDNS does not acknowledge the exact
+domain requested, check your account and invoice before retrying. Import
+only after confirming ownership. A 404 alone never removes managed state.
+
+Creation-only fields are recorded on the first apply after import. Subsequent
+changes to these fields fail planning. Use the dedicated nameserver and
+registration settings resources to change delegation and renewal policy.
+
 ## Premium pricing
 
 Registries price some domains far above the standard rate. A premium

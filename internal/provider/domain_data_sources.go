@@ -251,7 +251,7 @@ func (d *DomainRegistrationStatusesDataSource) Read(ctx context.Context, req dat
 			LetExpireFailed: types.BoolValue(status.LetExpireFailed),
 			Expiry:          types.StringValue(status.Expiry),
 			LocalRegistrar:  types.BoolValue(status.LocalRegistrar),
-			SupportsReglock: types.BoolValue(status.SupportsReglock),
+			SupportsReglock: reportedReglockSupport(status),
 		}
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, config)...)

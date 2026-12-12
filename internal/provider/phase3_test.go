@@ -512,3 +512,66 @@ func TestDomainConfigRejectsDNSOnlyOnLiteService(t *testing.T) {
 		t.Errorf("dns_only on the dns service level was rejected: %v", accepted.Diagnostics)
 	}
 }
+
+func TestDomainCreationOnlySettingsCannotChangeAfterAdoption(t *testing.T) {
+	ctx := context.Background()
+	r := &DomainResource{}
+	var schemaResponse resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
+	values := map[string]tftypes.Value{
+		"domain":   tftypes.NewValue(tftypes.String, "example.invalid"),
+		"service":  tftypes.NewValue(tftypes.String, "dns"),
+		"dns_only": tftypes.NewValue(tftypes.Bool, true),
+	}
+	state := tfsdk.State{Schema: schemaResponse.Schema, Raw: domainPlan(t, schemaResponse.Schema, values).Raw}
+	for _, name := range []string{"domain_group", "primary_ns", "premium_price", "max_premium_price"} {
+		values[name] = tftypes.NewValue(tftypes.String, "private-value")
+		plan := domainPlan(t, schemaResponse.Schema, values)
+		resp := resource.ModifyPlanResponse{Plan: plan}
+		r.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: plan, State: state}, &resp)
+		if !resp.Diagnostics.HasError() || strings.Contains(resp.Diagnostics.Errors()[0].Detail(), "private-value") {
+			t.Fatalf("missing or unsafe diagnostic for %s", name)
+		}
+		delete(values, name)
+	}
+}
+
+func TestRegistrarLockReporting(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields    string
+		unknown, failed bool
+	}{
+		{"unreported", `"reglock":true`, true, false},
+		{"supported", `"reglock":true,"supports_reglock":true`, false, false},
+		{"unsupported", `"reglock":false,"supports_reglock":false`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			c := recoveryClient(t, func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPost {
+					return recoveryResponse(200, `{"status":200}`)
+				}
+				return recoveryResponse(200, `{"status":200,"data":{"example.invalid":{"renewal":"renew",`+tc.fields+`}}}`)
+			})
+			r := &DomainRegistrationSettingsResource{client: c}
+			var schemaResponse resource.SchemaResponse
+			r.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
+			plan := domainPlan(t, schemaResponse.Schema, map[string]tftypes.Value{
+				"domain":  tftypes.NewValue(tftypes.String, "example.invalid"),
+				"reglock": tftypes.NewValue(tftypes.Bool, true),
+				"renewal": tftypes.NewValue(tftypes.String, "renew"),
+			})
+			resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResponse.Schema}}
+			r.Create(ctx, resource.CreateRequest{Plan: plan}, &resp)
+			if resp.Diagnostics.HasError() != tc.failed || resp.Diagnostics.WarningsCount() != 0 {
+				t.Fatalf("unexpected diagnostics: %v", resp.Diagnostics)
+			}
+			if !tc.failed {
+				var support types.Bool
+				if d := resp.State.GetAttribute(ctx, path.Root("supports_reglock"), &support); d.HasError() || support.IsNull() != tc.unknown || (!tc.unknown && !support.ValueBool()) {
+					t.Fatal("incorrect lock support in state")
+				}
+			}
+		})
+	}
+}

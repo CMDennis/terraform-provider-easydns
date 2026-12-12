@@ -276,10 +276,7 @@ func (c *Client) DeleteGlueRecord(ctx context.Context, domain, host string) erro
 	}
 
 	writeErr := c.doJSON(ctx, http.MethodDelete, c.endpoint("domains", "glue", normalizedDomain, normalizedHost), nil, nil, requestOptions{})
-	if IsNotFound(writeErr) {
-		return nil
-	}
-	if writeErr != nil && !IsAmbiguousWrite(writeErr) {
+	if writeErr != nil && !IsAmbiguousWrite(writeErr) && !isAPI404(writeErr) {
 		return writeErr
 	}
 

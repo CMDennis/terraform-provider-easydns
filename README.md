@@ -82,7 +82,7 @@ provider "easydns" {
 | Attribute | Description | Default | Environment Variable |
 |-----------|-------------|---------|---------------------|
 | `environment` | API environment: `sandbox` or `production` | `sandbox` | `EASYDNS_ENVIRONMENT` |
-| `api_url` | Custom API URL (overrides environment) | - | `EASYDNS_API_URL` |
+| `api_url` | Overrides environment. Custom endpoints require an exact match in `EASYDNS_TRUSTED_API_URL`. | - | `EASYDNS_API_URL` |
 | `api_token` | EasyDNS API token | - | `EASYDNS_API_TOKEN` |
 | `api_key` | EasyDNS API key | - | `EASYDNS_API_KEY` |
 | `record_write_mode` | Default record mutation mode: `synchronous` or `asynchronous` | `synchronous` | `EASYDNS_RECORD_WRITE_MODE` |

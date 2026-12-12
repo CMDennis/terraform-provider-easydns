@@ -315,10 +315,7 @@ func (c *Client) DeleteRecordWithMode(ctx context.Context, domain, recordID stri
 		return err
 	}
 	writeErr := c.deleteRecordOnce(ctx, normalized, recordID, mode)
-	if IsNotFound(writeErr) {
-		return nil
-	}
-	if writeErr != nil && !IsAmbiguousWrite(writeErr) {
+	if writeErr != nil && !IsAmbiguousWrite(writeErr) && !isAPI404(writeErr) {
 		return writeErr
 	}
 	return c.reconcileDeletedRecord(ctx, normalized, recordID, writeErr)

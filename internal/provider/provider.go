@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/action"
@@ -68,7 +69,7 @@ func (p *EasyDNSProvider) Schema(ctx context.Context, req provider.SchemaRequest
 				Optional:    true,
 			},
 			"api_url": schema.StringAttribute{
-				Description: "The EasyDNS API URL. Overrides the environment setting. Can also be set via EASYDNS_API_URL environment variable.",
+				Description: "Overrides the environment setting. Defaults to EASYDNS_API_URL when set. Custom endpoints require an exact match in EASYDNS_TRUSTED_API_URL.",
 				Optional:    true,
 			},
 			"api_token": schema.StringAttribute{
@@ -151,6 +152,14 @@ func (p *EasyDNSProvider) Configure(ctx context.Context, req provider.ConfigureR
 		apiURL = config.APIURL.ValueString()
 	} else if envURL := os.Getenv("EASYDNS_API_URL"); envURL != "" {
 		apiURL = envURL
+	}
+
+	// Trust is granted by the operator outside Terraform configuration. A
+	// module cannot redirect credentials to a host of its choosing.
+	if !trustedAPIURL(apiURL, os.Getenv("EASYDNS_TRUSTED_API_URL")) {
+		resp.Diagnostics.AddError("Untrusted EasyDNS API endpoint",
+			"Use an official EasyDNS endpoint. For a controlled proxy or local test server, set EASYDNS_TRUSTED_API_URL to the exact API URL outside Terraform.")
+		return
 	}
 
 	apiToken := ""
@@ -240,6 +249,14 @@ func (p *EasyDNSProvider) Configure(ctx context.Context, req provider.ConfigureR
 	resp.DataSourceData = client
 	resp.ResourceData = client
 	resp.ActionData = client
+}
+
+func trustedAPIURL(endpoint, trusted string) bool {
+	if endpoint == "" {
+		return false
+	}
+	official := strings.TrimSuffix(endpoint, "/")
+	return official == sandboxURL || official == productionURL || endpoint == trusted
 }
 
 func resolveRecordWriteMode(config EasyDNSProviderModel, environmentMode, environmentAsync string) (RecordWriteMode, error) {

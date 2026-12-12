@@ -311,10 +311,7 @@ func (c *Client) DeleteMailmap(ctx context.Context, domain, id string) error {
 		return err
 	}
 	writeErr := c.doJSON(ctx, http.MethodDelete, c.endpoint("mail", "maps", normalizedDomain, normalizedID), nil, nil, requestOptions{})
-	if IsNotFound(writeErr) {
-		return nil
-	}
-	if writeErr != nil && !IsAmbiguousWrite(writeErr) {
+	if writeErr != nil && !IsAmbiguousWrite(writeErr) && !isAPI404(writeErr) {
 		return writeErr
 	}
 	return c.reconcileDeletedMailmap(ctx, normalizedDomain, normalizedID, writeErr)

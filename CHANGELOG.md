@@ -3,6 +3,18 @@
 All notable changes will be documented here. Releases follow Semantic
 Versioning after v1.0.0.
 
+## v1.0.4
+
+- Update the build to Go 1.26.12 and golang.org/x/net v0.64.0.
+- Require an exact operator-approved `EASYDNS_TRUSTED_API_URL` for custom
+  API endpoints. The production and sandbox defaults need no changes.
+- Require validated absence before domain creation. Uncertain writes require
+  an ownership check and possible import. Preserve state on unverified 404s.
+- Reject edits to creation-only domain fields and distinguish unknown
+  registrar lock support from explicitly unsupported lock changes.
+- Remove a diagnostic test that logged mail forwarding details and local
+  workspace paths from project notes. Harden the release workflow.
+
 ## v1.0.3
 
 ### Fixed

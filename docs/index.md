@@ -81,7 +81,7 @@ export EASYDNS_API_KEY="your-key"
 
 - `api_key` (String, Sensitive) The EasyDNS API key. Can also be set via EASYDNS_API_KEY environment variable.
 - `api_token` (String, Sensitive) The EasyDNS API token. Can also be set via EASYDNS_API_TOKEN environment variable.
-- `api_url` (String) The EasyDNS API URL. Overrides the environment setting. Can also be set via EASYDNS_API_URL environment variable.
+- `api_url` (String) Overrides the environment setting. Defaults to EASYDNS_API_URL when set. Custom endpoints require an exact match in EASYDNS_TRUSTED_API_URL.
 - `enable_domain_registration` (Boolean) Allow easydns_domain to register domains at a registry. Registration is billable and irreversible, so it defaults to false and DNS-only domains are unaffected. Can also be set via EASYDNS_ENABLE_DOMAIN_REGISTRATION.
 - `environment` (String) The EasyDNS environment: 'sandbox' or 'production'. Defaults to 'sandbox'. Can also be set via EASYDNS_ENVIRONMENT environment variable. This is ignored if api_url is set.
 - `record_poll_interval` (String) How often a mutation is re-read while waiting for it to become observable, as a Go duration. Defaults to 2s. Raising it spends fewer requests against the EasyDNS daily budget at the cost of settling later. Can also be set via EASYDNS_RECORD_POLL_INTERVAL.

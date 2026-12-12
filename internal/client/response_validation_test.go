@@ -118,8 +118,8 @@ func TestErrorCodesCannotTurnRedirectsOrDeniedReadsIntoAbsence(t *testing.T) {
 		}
 	}
 	for _, status := range []int{200, 404} {
-		if !IsNotFound(&APIError{HTTPStatus: status, Code: 404}) {
-			t.Fatalf("HTTP %d absence was not recognized", status)
+		if !isAPI404(&APIError{HTTPStatus: status, Code: 404}) {
+			t.Fatalf("HTTP %d was not recognized for readback", status)
 		}
 	}
 }
@@ -132,6 +132,8 @@ func TestConfirmedDomainVisibilityIsPolledWithoutAnotherWrite(t *testing.T) {
 		if request.Method == http.MethodPut {
 			writes++
 			status, body = 201, `{"status":201,"data":{"domain":"example.invalid","inv_id":123}}`
+		} else if writes == 0 {
+			body = `{"status":200,"data":{"domain":"example.invalid","exists":"N","onsystem":"N"}}`
 		} else {
 			reads++
 			if reads < 3 {
@@ -150,5 +152,38 @@ func TestConfirmedDomainVisibilityIsPolledWithoutAnotherWrite(t *testing.T) {
 	domain, err := c.WaitForDomain(context.Background(), created.Domain)
 	if err != nil || domain == nil || !domain.OnSystem || reads != 3 || writes != 1 || len(fake.Waits()) != 2 {
 		t.Fatalf("visibility polling failed: reads=%d writes=%d error=%v", reads, writes, err)
+	}
+}
+
+func TestDelete404RequiresConfirmedAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		absent bool
+	}{
+		{"missing endpoint", 404, "", false},
+		{"unverified", 200, `{"status":404}`, false},
+		{"still present", 200, `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"Y"}}`, false},
+		{"confirmed", 200, `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"N"}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := newFakeTime()
+			writes, reads := 0, 0
+			c := newTestClient(t, "https://example.invalid", &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodDelete {
+					writes++
+					return &http.Response{StatusCode: 404, Body: http.NoBody}, nil
+				}
+				reads++
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})}, RecordWriteModeSynchronous, func(config *Config) {
+				config.Clock, config.Waiter = fake, fake
+			})
+			err := c.DeleteDomain(context.Background(), "example.invalid")
+			if (err == nil) != tc.absent || writes != 1 || reads == 0 {
+				t.Fatalf("delete outcome: writes=%d reads=%d error=%v", writes, reads, err)
+			}
+		})
 	}
 }

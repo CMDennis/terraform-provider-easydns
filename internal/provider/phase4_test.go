@@ -103,7 +103,7 @@ func TestProviderConfigureSuppliesActionClient(t *testing.T) {
 	for name, attributeType := range objectType.AttributeTypes {
 		values[name] = tftypes.NewValue(attributeType, nil)
 	}
-	values["api_url"] = tftypes.NewValue(tftypes.String, "https://example.invalid")
+	values["api_url"] = tftypes.NewValue(tftypes.String, sandboxURL)
 	values["api_token"] = tftypes.NewValue(tftypes.String, "test-token")
 	values["api_key"] = tftypes.NewValue(tftypes.String, "test-key")
 	response := &frameworkprovider.ConfigureResponse{}
@@ -113,6 +113,22 @@ func TestProviderConfigureSuppliesActionClient(t *testing.T) {
 	}}, response)
 	if response.Diagnostics.HasError() || response.ActionData == nil || response.ActionData != response.ResourceData || response.ActionData != response.DataSourceData {
 		t.Fatalf("configure diagnostics=%v resource=%T data=%T action=%T", response.Diagnostics, response.ResourceData, response.DataSourceData, response.ActionData)
+	}
+}
+
+func TestTrustedAPIURL(t *testing.T) {
+	for _, endpoint := range []string{sandboxURL, productionURL, sandboxURL + "/", productionURL + "/"} {
+		if !trustedAPIURL(endpoint, "") {
+			t.Fatal("official endpoint refused")
+		}
+	}
+	for _, endpoint := range []string{"", "https://example.invalid", productionURL + ".example.invalid", sandboxURL + "@example.invalid", "http://127.0.0.1:1234"} {
+		if trustedAPIURL(endpoint, "") || trustedAPIURL(endpoint, "https://other.invalid") {
+			t.Fatal("accepted untrusted endpoint")
+		}
+	}
+	if !trustedAPIURL("https://example.invalid", "https://example.invalid") {
+		t.Fatal("explicitly trusted endpoint refused")
 	}
 }
 

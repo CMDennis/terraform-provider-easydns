@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -286,41 +287,35 @@ func (r *DomainResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		return
 	}
 
-	// EasyDNS has no update operation for these; replacing them would mean
-	// deleting and re-adding a real domain, so a change is refused instead.
-	//
-	// An imported domain has no recorded value for the creation-only fields,
-	// because EasyDNS does not report them. A null state value is therefore
-	// "never recorded", not a change: the configuration is adopted in place.
+	// Service is required at creation but undiscoverable on import. Only
+	// the first apply after import may adopt creation-only configuration.
+	// Never include contact or TLD-specific values in diagnostics.
 	immutable := []struct {
-		name     string
-		planned  string
-		current  string
-		recorded bool
+		name           string
+		prior, desired attr.Value
 	}{
-		{"domain", plan.Domain.ValueString(), state.Domain.ValueString(), !state.Domain.IsNull()},
-		{"service", plan.Service.ValueString(), state.Service.ValueString(), !state.Service.IsNull()},
-		{"currency", plan.Currency.ValueString(), state.Currency.ValueString(), !state.Currency.IsNull()},
-		{"dns_only", plan.DNSOnly.String(), state.DNSOnly.String(), !state.DNSOnly.IsNull()},
+		{"domain", state.Domain, plan.Domain},
+		{"service", state.Service, plan.Service},
+		{"term", state.Term, plan.Term},
+		{"currency", state.Currency, plan.Currency},
+		{"dns_only", state.DNSOnly, plan.DNSOnly},
+		{"premium", state.Premium, plan.Premium},
+		{"premium_price", state.PremiumPrice, plan.PremiumPrice},
+		{"max_premium_price", state.MaxPremiumPrice, plan.MaxPremiumPrice},
+		{"nameservers", state.Nameservers, plan.Nameservers},
+		{"domain_group", state.DomainGroup, plan.DomainGroup},
+		{"primary_ns", state.PrimaryNS, plan.PrimaryNS},
+		{"contacts", state.Contacts, plan.Contacts},
+		{"extra", state.Extra, plan.Extra},
 	}
 	for _, field := range immutable {
-		if field.recorded && field.planned != field.current {
-			resp.Diagnostics.AddAttributeError(
-				path.Root(field.name),
-				"Immutable Domain Attribute Changed",
-				fmt.Sprintf("%s cannot be changed after the domain is created (%s to %s). EasyDNS has no update operation for it, and Terraform will not delete and re-add a real domain to apply the change. "+
-					"Restore the previous value, or remove the resource from state with `terraform state rm` and manage the new configuration deliberately.",
-					field.name, field.current, field.planned),
-			)
+		if state.Service.IsNull() && field.name != "domain" {
+			continue
 		}
-	}
-	if !state.Term.IsNull() && plan.Term.ValueInt64() != state.Term.ValueInt64() {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("term"),
-			"Immutable Domain Attribute Changed",
-			fmt.Sprintf("term cannot be changed after creation (%d to %d). Renewal policy is managed by easydns_domain_registration_settings.",
-				state.Term.ValueInt64(), plan.Term.ValueInt64()),
-		)
+		if !field.desired.IsUnknown() && !field.prior.Equal(field.desired) {
+			resp.Diagnostics.AddAttributeError(path.Root(field.name), "Immutable Domain Attribute Changed",
+				fmt.Sprintf("%s is fixed at creation. Restore its prior value. Use easydns_domain_nameservers for delegation or easydns_domain_registration_settings for renewal policy.", field.name))
+		}
 	}
 }
 

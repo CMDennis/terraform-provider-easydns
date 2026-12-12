@@ -2,14 +2,8 @@
 
 ## Outcome
 
-Phase 1 is implemented in the safe working copy at
-[`provider/`](../../provider/). The implementation does not contain credentials
-and its automated tests use local HTTP servers only.
-
-The original source tree at
-`/Users/bwolf/Desktop/workshop/repos/easydnsterraform` was not modified. The
-working copy was made from its tracked working tree so the pre-existing edits
-to `record_resource.go` and `validators.go` remain present for later review.
+Phase 1 established the client and provider in the [repository root](../../../).
+The automated tests for this phase use local HTTP servers.
 
 ## What changed
 

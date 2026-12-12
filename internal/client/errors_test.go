@@ -39,11 +39,8 @@ func TestIsNotFound(t *testing.T) {
 	if !IsNotFound(&NotFoundError{Resource: "record", ID: "123"}) {
 		t.Fatal("typed not-found was not recognized")
 	}
-	if !IsNotFound(&APIError{HTTPStatus: 404}) {
-		t.Fatal("HTTP 404 was not recognized")
-	}
-	if !IsNotFound(&APIError{HTTPStatus: 200, Code: 404}) {
-		t.Fatal("API 404 was not recognized")
+	if IsNotFound(&APIError{HTTPStatus: 404}) || IsNotFound(&APIError{HTTPStatus: 200, Code: 404}) {
+		t.Fatal("API error alone authorized state removal")
 	}
 	if IsNotFound(errors.New("record not found")) {
 		t.Fatal("message text was incorrectly treated as typed not-found")

@@ -176,36 +176,44 @@ func TestBuildCreateDomainBodySelectsDocumentedShapes(t *testing.T) {
 	}
 }
 
-func TestCreateDomainReconcilesEmptyDataWithoutRepeatingTheWrite(t *testing.T) {
-	t.Parallel()
-
-	var writes, reads int32
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodPut {
-			atomic.AddInt32(&writes, 1)
-			_, _ = response.Write([]byte(`{"msg":"OK","status":201}`))
-			return
-		}
-		atomic.AddInt32(&reads, 1)
-		_, _ = response.Write([]byte(`{"msg":"OK","data":{"domain":"example.invalid","exists":"N","onsystem":"Y","expiry":false,"next_due":"2030-01-01","service":3}, "status":200}`))
-	}))
-	defer server.Close()
-
-	client := newTestClient(t, server.URL, nil, RecordWriteModeSynchronous, nil)
-	created, err := client.CreateDomain(context.Background(), CreateDomainRequest{
-		Domain: "example.invalid", Service: DomainServiceDNS, Term: 1, Currency: DomainCurrencyUSD, DNSOnly: true,
-	})
-	if err != nil {
-		t.Fatalf("CreateDomain: %v", err)
-	}
-	if created.Domain != "example.invalid" {
-		t.Fatalf("created=%+v", created)
-	}
-	if got := atomic.LoadInt32(&writes); got != 1 {
-		t.Fatalf("domain creation issued %d writes, want exactly 1", got)
-	}
-	if atomic.LoadInt32(&reads) == 0 {
-		t.Fatal("an empty creation response was not reconciled by a read")
+func TestCreateDomainRequiresAbsenceAndAcknowledgement(t *testing.T) {
+	const absent = `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"N"}}`
+	const present = `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"Y"}}`
+	for _, tt := range []struct {
+		name, before, reply string
+		writes              int32
+	}{
+		{"existing", present, "", 0},
+		{"unverified", `{"status":404}`, "", 0},
+		{"incomplete", absent, `{"status":201}`, 1},
+		{"wrong domain", absent, `{"status":201,"data":{"domain":"other.invalid"}}`, 1},
+		{"uncertain", absent, "", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var writes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodPut:
+					writes.Add(1)
+					if tt.reply == "" {
+						w.WriteHeader(503)
+					}
+					_, _ = w.Write([]byte(tt.reply))
+				case writes.Load() > 0:
+					_, _ = w.Write([]byte(present))
+				default:
+					_, _ = w.Write([]byte(tt.before))
+				}
+			}))
+			defer server.Close()
+			c := newTestClient(t, server.URL, nil, RecordWriteModeSynchronous, nil)
+			created, err := c.CreateDomain(context.Background(), CreateDomainRequest{
+				Domain: "example.invalid", Service: DomainServiceDNS, Term: 1, Currency: DomainCurrencyUSD, DNSOnly: true,
+			})
+			if err == nil || created != nil || writes.Load() != tt.writes || IsAmbiguousWrite(err) != (tt.writes == 1) {
+				t.Fatalf("unsafe domain creation: writes=%d err=%v", writes.Load(), err)
+			}
+		})
 	}
 }
 

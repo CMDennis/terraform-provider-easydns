@@ -111,14 +111,20 @@ func TestIntegrationRecordCRUD(t *testing.T) {
 	}
 
 	record, err := client.CreateRecord(context.Background(), createReq)
+	deleteAttempted := false
+	if record != nil && record.ID != "" {
+		t.Cleanup(func() {
+			if deleteAttempted {
+				return
+			}
+			if err := client.DeleteRecord(context.Background(), domain, record.ID); err != nil && !IsNotFound(err) {
+				t.Errorf("cleanup record %s: %v", record.ID, err)
+			}
+		})
+	}
 	if err != nil {
 		t.Fatalf("CreateRecord failed: %v", err)
 	}
-	t.Cleanup(func() {
-		if err := client.DeleteRecord(context.Background(), domain, record.ID); err != nil && !IsNotFound(err) {
-			t.Errorf("cleanup record %s: %v", record.ID, err)
-		}
-	})
 
 	// Update the record
 	updateReq := CreateRecordRequest{
@@ -137,7 +143,8 @@ func TestIntegrationRecordCRUD(t *testing.T) {
 		t.Fatalf("updated record did not converge to the requested state")
 	}
 
-	// Delete the record
+	// Never replay an uncertain delete in cleanup.
+	deleteAttempted = true
 	err = client.DeleteRecord(context.Background(), domain, record.ID)
 	if err != nil {
 		t.Fatalf("DeleteRecord failed: %v", err)

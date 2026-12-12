@@ -60,6 +60,9 @@ func TestConfirmedCreationsRetainStateAcrossReadFailures(t *testing.T) {
 						return recoveryResponse(201, `{"status":201,"data":{"id":"20"}}`)
 					}
 					reads++
+					if kind == "domain" && writes == 0 {
+						return recoveryResponse(200, `{"status":200,"data":{"domain":"example.invalid","exists":"N","onsystem":"N"}}`)
+					}
 					if kind == "record" && writes == 0 {
 						return recoveryResponse(200, `{"status":200,"data":[]}`)
 					}
@@ -140,7 +143,7 @@ func TestConfirmedCreationsRetainStateAcrossReadFailures(t *testing.T) {
 }
 
 func TestMalformedDomainRefreshRetainsProtectedState(t *testing.T) {
-	for _, body := range []string{`{}`, `{"status":200,"data":{}}`, `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"unexpected"}}`} {
+	for _, body := range []string{`{"status":404}`, `{}`, `{"status":200,"data":{}}`, `{"status":200,"data":{"domain":"example.invalid","exists":"Y","onsystem":"unexpected"}}`} {
 		r := &DomainResource{client: recoveryClient(t, func(_ *http.Request) (*http.Response, error) { return recoveryResponse(200, body) })}
 		schemaResponse := &resource.SchemaResponse{}
 		r.Schema(context.Background(), resource.SchemaRequest{}, schemaResponse)
